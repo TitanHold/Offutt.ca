@@ -1,0 +1,77 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    name: Deploy to Cloudflare Pages
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Verify Static Site
+        run: python3 scripts/verify-site.py
+
+      - name: Check Cloudflare Secrets
+        id: cf-secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "${CF_TOKEN}" ] && [ -n "${CF_ACCOUNT}" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured; nothing was deployed."
+            exit 1
+          fi
+
+      - name: Stage Static Assets (Explicit Allowlist)
+        if: steps.cf-secrets.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE_DIR="${RUNNER_TEMP}/offutt-pages-dist"
+          rm -rf "${STAGE_DIR}"
+          mkdir -p "${STAGE_DIR}/.well-known" "${STAGE_DIR}/assets"
+          cp -a \
+            index.html \
+            404.html \
+            _headers \
+            robots.txt \
+            sitemap.xml \
+            "${STAGE_DIR}/"
+          cp -a .well-known/security.txt "${STAGE_DIR}/.well-known/security.txt"
+          cp -a assets/css "${STAGE_DIR}/assets/"
+          test ! -e "${STAGE_DIR}/README.md"
+          test ! -e "${STAGE_DIR}/scripts"
+          test ! -e "${STAGE_DIR}/.github"
+          test -f "${STAGE_DIR}/_headers"
+          test -f "${STAGE_DIR}/404.html"
+          test -f "${STAGE_DIR}/.well-known/security.txt"
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.cf-secrets.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy ${{ runner.temp }}/offutt-pages-dist --project-name=offutt

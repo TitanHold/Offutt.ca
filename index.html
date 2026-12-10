@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offutt — Zero-Telemetry Omaha v3 Update Server &amp; Signing CLI</title>
+  <meta name="description" content="Offutt is a zero-telemetry, pure-Rust Omaha v3 update server and air-gapped cryptographic release signing CLI for TitaniumOS.">
+  <link rel="canonical" href="https://offutt.ca/">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">Offutt</a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#architecture">Architecture</a>
+        <a href="#security">Security</a>
+        <a href="https://titaniumos.org">TitaniumOS</a>
+        <a href="https://github.com/TitanHold/Offutt">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <p class="eyebrow">offutt.ca &middot; TitanHold</p>
+      <h1>Zero-Telemetry Omaha v3 Updates &amp; Air-Gapped Signing</h1>
+      <p class="lead">
+        Offutt is the pure-Rust Omaha v3 update server and offline release-signing CLI powering TitaniumOS,
+        built with hybrid post-quantum signatures and zero client tracking.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/TitanHold/Offutt">View Source on GitHub</a>
+        <a class="btn btn-secondary" href="https://titaniumos.org/offutt">TitaniumOS Integration</a>
+      </div>
+    </section>
+
+    <section id="architecture" class="section">
+      <h2>Components</h2>
+      <div class="grid">
+        <article class="card">
+          <div class="card-top">
+            <h3><code>offutt-ctl</code></h3>
+            <span class="badge">Air-Gapped CLI</span>
+          </div>
+          <p>
+            Offline key generation, catalog initialization, release publishing, and verification.
+            Private signing keys (Ed25519, ML-DSA-87, and RSA-4096) never touch the online server.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3><code>offutt-server</code></h3>
+            <span class="badge">Omaha v3</span>
+          </div>
+          <p>
+            Stateless, zero-telemetry pure-Rust HTTP server serving offline-signed catalogs and
+            ChromiumOS <code>CrAU</code> payloads from local storage or S3-compatible object storage such as Cloudflare R2.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3>v2 Bound Signatures</h3>
+            <span class="badge">Ed25519 + ML-DSA-87</span>
+          </div>
+          <p>
+            Every published payload carries bound signatures over app ID, board, channel, target version,
+            and delta source version, paired with offline-signed catalog freshness statements.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="security" class="section">
+      <h2>Security Model</h2>
+      <div class="card">
+        <ul class="plain-list">
+          <li><strong>No Server-Side Signing Keys:</strong> Compromising the public update server cannot forge catalogs or payloads.</li>
+          <li><strong>Strict Expiration Checks:</strong> Clients reject Omaha responses whose offline-signed freshness statement has expired.</li>
+          <li><strong>Zero Telemetry:</strong> Requests are answered without persistent client identifiers or analytics.</li>
+          <li><strong>Vulnerability Disclosure:</strong> Report issues via GitHub Private Vulnerability Reporting on <a href="https://github.com/TitanHold/Offutt/security">TitanHold/Offutt</a> or email <a href="mailto:security@titanhold.ca">security@titanhold.ca</a>.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Offutt &middot; <a href="https://titanhold.ca">TitanHold</a></span>
+      <a href="/.well-known/security.txt">security.txt</a>
+    </div>
+  </footer>
+</body>
+</html>
