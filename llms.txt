@@ -1,0 +1,28 @@
+# Offutt
+
+> **Status: Alpha — Source-Only Pre-Release, Not Ready for Public Use.** `offutt.ca` currently serves static architecture and protocol documentation only. No live public Omaha v3 update service or signed public payloads are hosted on `offutt.ca` yet; Beta builds are planned for **Q1 2027**.
+
+Zero-telemetry, pure-Rust Omaha v3 update server (`offutt-server`) and air-gapped cryptographic release signing CLI (`offutt-ctl`) built by TitanHold for TitaniumOS.
+
+## Key Links
+
+- Website: https://offutt.ca/
+- Source Repository (SHA-256 Git, MIT): https://github.com/TitanHold/Offutt
+- Documentation Wiki: https://github.com/TitanHold/Offutt/wiki
+- TitaniumOS Integration Guide: https://titaniumos.org/offutt
+- Parent Organization: https://titanhold.ca/
+- Full Technical Specification: https://offutt.ca/llms-full.txt
+
+## Cryptographic Guarantees
+
+- **Air-Gapped Keys:** Private Ed25519, NIST FIPS 204 ML-DSA-87, and RSA-4096 keys stay strictly offline in `offutt-ctl`; `offutt-server` holds only public verification keys.
+- **Schema v3 `SignedCatalogEnvelope`:** Monotonic `epoch` and `expires_at` anti-freeze freshness statements (`OffuttEpoch`, `OffuttExpires`, `OffuttFreshnessEd25519`, `OffuttFreshnessMlDsa87`).
+- **v2 Bound Payload Signatures:** Ed25519 + ML-DSA-87 bind app ID, board, channel, target version, delta source version, SHA-256, and SHA-512 (`OffuttSha512`), paired with RSA-4096 `MetadataSignatureRsa`.
+
+## Discovery & Security Contact
+
+- Security Contact (RFC 9116): https://offutt.ca/.well-known/security.txt
+- Security Policy: https://github.com/TitanHold/Offutt/blob/main/SECURITY.md
+- Email: mailto:security@titanhold.ca
+- Direct Messaging: +1 (437) 332-1211 via Telegram (https://t.me/TitanHoldCA) or Signal
+- Sitemap: https://offutt.ca/sitemap.xml

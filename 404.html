@@ -1,17 +1,42 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-CA">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>404 — Page Not Found | Offutt</title>
+  <meta name="description" content="The requested path does not exist on offutt.ca.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/css/style.css">
 </head>
 <body>
-  <main class="container not-found">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/img/mark.svg" alt="" width="28" height="28">
+        <span>Offutt</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="https://titaniumos.org/offutt">TitaniumOS</a>
+        <a href="https://titanhold.ca/">TitanHold</a>
+        <a href="https://github.com/TitanHold/Offutt">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container not-found">
     <p class="eyebrow">404</p>
     <h1>Page Not Found</h1>
-    <p class="lead">The requested path does not exist on offutt.ca.</p>
-    <p><a class="btn btn-primary" href="/">Return to Offutt</a></p>
+    <p class="lead">The requested path does not exist on offutt.ca. During Alpha pre-release, offutt.ca serves static documentation only.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/">Return to Offutt</a>
+      <a class="btn btn-secondary" href="https://titaniumos.org/offutt">TitaniumOS Offutt Docs</a>
+    </div>
   </main>
 </body>
 </html>
