@@ -60,6 +60,7 @@ jobs:
             sitemap.xml \
             llms.txt \
             llms-full.txt \
+            cfb97ad5cd02e4b3b622e87e62dbaeec.txt \
             "${STAGE_DIR}/"
           cp -a .well-known/security.txt "${STAGE_DIR}/.well-known/security.txt"
           cp -a assets/css assets/img "${STAGE_DIR}/assets/"
@@ -70,6 +71,7 @@ jobs:
           test -f "${STAGE_DIR}/404.html"
           test -f "${STAGE_DIR}/llms.txt"
           test -f "${STAGE_DIR}/llms-full.txt"
+          test -f "${STAGE_DIR}/cfb97ad5cd02e4b3b622e87e62dbaeec.txt"
           test -f "${STAGE_DIR}/assets/img/og-card.png"
           test -f "${STAGE_DIR}/.well-known/security.txt"
 
@@ -80,3 +82,13 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy ${{ runner.temp }}/offutt-pages-dist --project-name=offutt
+
+      - name: Notify IndexNow
+        if: steps.cf-secrets.outputs.ready == 'true'
+        continue-on-error: true
+        run: >-
+          python3 scripts/submit_indexnow.py
+          --host offutt.ca
+          --key-file cfb97ad5cd02e4b3b622e87e62dbaeec.txt
+          --sitemap sitemap.xml
+          --wait 5

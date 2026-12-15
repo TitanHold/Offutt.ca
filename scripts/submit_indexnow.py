@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Submit canonical sitemap URLs to IndexNow after a static site deploy (stdlib only)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+KEY_RE = re.compile(r"^[a-f0-9]{32}$")
+DEFAULT_ENDPOINT = "https://api.indexnow.org/indexnow"
+USER_AGENT = "TitanHold-IndexNow-Submitter/1.0 (+https://titanhold.ca)"
+
+
+def load_key(key_file: Path) -> str:
+    if not key_file.is_file():
+        raise ValueError(f"Missing IndexNow key file: {key_file}")
+    key = key_file.read_text(encoding="utf-8").strip()
+    if not KEY_RE.fullmatch(key):
+        raise ValueError(f"Invalid IndexNow key in {key_file} (expected 32 lowercase hex chars)")
+    if key_file.name != f"{key}.txt":
+        raise ValueError(f"Key file name {key_file.name!r} does not match key {key!r}")
+    return key
+
+
+def load_sitemap_urls(sitemap_path: Path, host: str, exclude_paths: list[str]) -> list[str]:
+    if not sitemap_path.is_file():
+        raise ValueError(f"Missing sitemap: {sitemap_path}")
+    root = ET.parse(sitemap_path).getroot()
+    prefix = f"https://{host}/"
+    urls: list[str] = []
+    seen: set[str] = set()
+    for node in root.iter():
+        if node.tag.endswith("}loc") or node.tag == "loc":
+            loc = (node.text or "").strip()
+            if not loc:
+                continue
+            if not loc.startswith(prefix):
+                raise ValueError(f"Sitemap URL {loc!r} does not match expected prefix {prefix!r}")
+            parsed_path = urllib.parse.urlsplit(loc).path
+            if any(ex in parsed_path for ex in exclude_paths):
+                continue
+            if loc not in seen:
+                seen.add(loc)
+                urls.append(loc)
+    if not urls:
+        raise ValueError(f"No eligible URLs found in {sitemap_path}")
+    return urls
+
+
+def submit(endpoint: str, payload: dict[str, object], timeout: float) -> tuple[int, str]:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "User-Agent": USER_AGENT,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="replace").strip()
+            return resp.status, text
+    except urllib.error.HTTPError as exc:
+        text = exc.read().decode("utf-8", errors="replace").strip()
+        return exc.code, text
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Submit sitemap URLs to IndexNow.")
+    parser.add_argument("--host", required=True, help="Canonical hostname (e.g. titanhold.ca)")
+    parser.add_argument("--key-file", required=True, type=Path, help="Path to <key>.txt")
+    parser.add_argument("--sitemap", required=True, type=Path, help="Path to sitemap.xml")
+    parser.add_argument(
+        "--exclude-path",
+        action="append",
+        default=[],
+        help="Skip URLs whose path contains this substring (repeatable)",
+    )
+    parser.add_argument("--wait", type=float, default=0.0, help="Seconds to wait before submitting")
+    parser.add_argument("--timeout", type=float, default=20.0, help="HTTP timeout in seconds")
+    parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help="IndexNow API endpoint")
+    parser.add_argument("--dry-run", action="store_true", help="Validate and print payload without POSTing")
+    args = parser.parse_args()
+
+    key = load_key(args.key_file)
+    urls = load_sitemap_urls(args.sitemap, args.host, args.exclude_path)
+    payload = {
+        "host": args.host,
+        "key": key,
+        "keyLocation": f"https://{args.host}/{key}.txt",
+        "urlList": urls,
+    }
+
+    if args.dry_run:
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    if args.wait > 0:
+        time.sleep(args.wait)
+
+    status, response_text = submit(args.endpoint, payload, args.timeout)
+    print(f"IndexNow POST {args.host} ({len(urls)} URL(s)) -> HTTP {status}" + (f" ({response_text})" if response_text else ""))
+    if status in (200, 202):
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
