@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 KEY_RE = re.compile(r"^[a-f0-9]{32}$")
 DEFAULT_ENDPOINT = "https://api.indexnow.org/indexnow"
 USER_AGENT = "TitanHold-IndexNow-Submitter/1.0 (+https://titanhold.ca)"
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 
 
 def load_key(key_file: Path) -> str:
@@ -75,9 +76,40 @@ def submit(endpoint: str, payload: dict[str, object], timeout: float) -> tuple[i
         return exc.code, text
 
 
+def submit_with_retries(
+    endpoint: str,
+    payload: dict[str, object],
+    timeout: float,
+    retries: int,
+    retry_delay: float,
+) -> tuple[int, str]:
+    attempts = max(1, retries + 1)
+    for attempt in range(1, attempts + 1):
+        try:
+            status, response_text = submit(endpoint, payload, timeout)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            status, response_text = 0, str(exc)
+
+        if status in (200, 202):
+            return status, response_text
+
+        retryable = status == 0 or status in RETRYABLE_STATUSES
+        if not retryable or attempt >= attempts:
+            return status, response_text
+
+        delay = retry_delay * (2 ** (attempt - 1))
+        print(
+            f"IndexNow transient failure (attempt {attempt}/{attempts}, status={status}); retrying in {delay:.1f}s...",
+            file=sys.stderr,
+        )
+        time.sleep(delay)
+
+    return 0, "Exhausted retries"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Submit sitemap URLs to IndexNow.")
-    parser.add_argument("--host", required=True, help="Canonical hostname (e.g. titanhold.ca)")
+    parser.add_argument("--host", required=True, help="Canonical hostname (e.g. offutt.ca)")
     parser.add_argument("--key-file", required=True, type=Path, help="Path to <key>.txt")
     parser.add_argument("--sitemap", required=True, type=Path, help="Path to sitemap.xml")
     parser.add_argument(
@@ -88,6 +120,8 @@ def main() -> int:
     )
     parser.add_argument("--wait", type=float, default=0.0, help="Seconds to wait before submitting")
     parser.add_argument("--timeout", type=float, default=20.0, help="HTTP timeout in seconds")
+    parser.add_argument("--retries", type=int, default=2, help="Retries on HTTP 429/5xx or network error")
+    parser.add_argument("--retry-delay", type=float, default=3.0, help="Initial retry backoff in seconds")
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help="IndexNow API endpoint")
     parser.add_argument("--dry-run", action="store_true", help="Validate and print payload without POSTing")
     args = parser.parse_args()
@@ -108,8 +142,11 @@ def main() -> int:
     if args.wait > 0:
         time.sleep(args.wait)
 
-    status, response_text = submit(args.endpoint, payload, args.timeout)
-    print(f"IndexNow POST {args.host} ({len(urls)} URL(s)) -> HTTP {status}" + (f" ({response_text})" if response_text else ""))
+    status, response_text = submit_with_retries(
+        args.endpoint, payload, args.timeout, args.retries, args.retry_delay
+    )
+    snippet = response_text[:200] + ("..." if len(response_text) > 200 else "")
+    print(f"IndexNow POST {args.host} ({len(urls)} URL(s)) -> HTTP {status}" + (f" ({snippet})" if snippet else ""))
     if status in (200, 202):
         return 0
     return 1
