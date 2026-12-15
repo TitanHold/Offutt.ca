@@ -1,4 +1,7 @@
 Contact: mailto:security@titanhold.ca
+# Direct messaging (+1-437-332-1211): please contact via Telegram (TitanHoldCA) or Signal
+Contact: tel:+1-437-332-1211
+Contact: https://t.me/TitanHoldCA
 Canonical: https://offutt.ca/.well-known/security.txt
 Policy: https://github.com/TitanHold/.github/blob/main/SECURITY.md
 Expires: 2027-12-10T00:00:00.000Z
