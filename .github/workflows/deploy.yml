@@ -62,7 +62,7 @@ jobs:
             llms-full.txt \
             cfb97ad5cd02e4b3b622e87e62dbaeec.txt \
             "${STAGE_DIR}/"
-          cp -a .well-known/security.txt "${STAGE_DIR}/.well-known/security.txt"
+          cp -a .well-known/security.txt .well-known/mta-sts.txt "${STAGE_DIR}/.well-known/"
           cp -a assets/css assets/img "${STAGE_DIR}/assets/"
           test ! -e "${STAGE_DIR}/README.md"
           test ! -e "${STAGE_DIR}/scripts"
@@ -74,6 +74,7 @@ jobs:
           test -f "${STAGE_DIR}/cfb97ad5cd02e4b3b622e87e62dbaeec.txt"
           test -f "${STAGE_DIR}/assets/img/og-card.png"
           test -f "${STAGE_DIR}/.well-known/security.txt"
+          test -f "${STAGE_DIR}/.well-known/mta-sts.txt"
 
       - name: Deploy to Cloudflare Pages
         if: steps.cf-secrets.outputs.ready == 'true'

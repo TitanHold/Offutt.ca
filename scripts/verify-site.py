@@ -26,6 +26,7 @@ REQUIRED_FILES = [
     "cfb97ad5cd02e4b3b622e87e62dbaeec.txt",
     "LICENSE",
     ".well-known/security.txt",
+    ".well-known/mta-sts.txt",
 ]
 
 FORBIDDEN_PATHS = [
