@@ -1,36 +1,106 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-CA">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Offutt — Zero-Telemetry Omaha v3 Update Server &amp; Signing CLI</title>
-  <meta name="description" content="Offutt is a zero-telemetry, pure-Rust Omaha v3 update server and air-gapped cryptographic release signing CLI for TitaniumOS.">
+  <meta name="description" content="Offutt is a pure-Rust Omaha v3 update server and air-gapped signing CLI for TitaniumOS with Ed25519 + ML-DSA-87 signatures and SHA-512 checks.">
   <link rel="canonical" href="https://offutt.ca/">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="color-scheme" content="dark">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Offutt">
+  <meta property="og:url" content="https://offutt.ca/">
+  <meta property="og:title" content="Offutt — Zero-Telemetry Omaha v3 Update Server &amp; Signing CLI">
+  <meta property="og:description" content="Pure-Rust Omaha v3 update server and air-gapped signing CLI with Ed25519 + FIPS 204 ML-DSA-87 + RSA-4096 signatures and SHA-512 verification.">
+  <meta property="og:image" content="https://offutt.ca/assets/img/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Offutt — Zero-Telemetry Omaha v3 Update Server and Air-Gapped Signing CLI.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Offutt — Zero-Telemetry Omaha v3 Update Server &amp; Signing CLI">
+  <meta name="twitter:description" content="Pure-Rust Omaha v3 update server and air-gapped signing CLI with Ed25519 + FIPS 204 ML-DSA-87 + RSA-4096 signatures and SHA-512 verification.">
+  <meta name="twitter:image" content="https://offutt.ca/assets/img/og-card.png">
+  <meta name="twitter:image:alt" content="Offutt — Zero-Telemetry Omaha v3 Update Server and Air-Gapped Signing CLI.">
+
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/css/style.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://offutt.ca/#website",
+        "url": "https://offutt.ca/",
+        "name": "Offutt",
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://titanhold.ca/#org",
+          "name": "TitanHold",
+          "url": "https://titanhold.ca/"
+        }
+      },
+      {
+        "@type": ["SoftwareApplication", "SoftwareSourceCode"],
+        "@id": "https://offutt.ca/#app",
+        "name": "Offutt",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Linux",
+        "programmingLanguage": "Rust",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://offutt.ca/",
+        "codeRepository": "https://github.com/TitanHold/Offutt",
+        "description": "Zero-telemetry, pure-Rust Omaha v3 update server and air-gapped cryptographic release signing CLI for TitaniumOS with Ed25519 + ML-DSA-87 + RSA-4096 signatures and SHA-512 payload verification.",
+        "publisher": { "@id": "https://titanhold.ca/#org" },
+        "sameAs": [
+          "https://github.com/TitanHold/Offutt",
+          "https://github.com/TitanHold/Offutt/wiki",
+          "https://titaniumos.org/offutt"
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="/">Offutt</a>
+      <a class="brand" href="/">
+        <img src="/assets/img/mark.svg" alt="" width="28" height="28">
+        <span>Offutt</span>
+      </a>
       <nav class="nav" aria-label="Primary">
         <a href="#architecture">Architecture</a>
+        <a href="#protocol">Protocol v3</a>
         <a href="#security">Security</a>
-        <a href="https://titaniumos.org">TitaniumOS</a>
+        <a href="https://titaniumos.org/offutt">TitaniumOS</a>
         <a href="https://github.com/TitanHold/Offutt">GitHub</a>
       </nav>
     </div>
   </header>
 
-  <main class="container">
+  <main id="main" class="container">
     <section class="hero">
-      <p class="eyebrow">offutt.ca &middot; TitanHold</p>
+      <div class="notice-banner" role="note">
+        <strong>Status: Alpha &mdash; Source-Only Pre-Release.</strong>
+        <code>offutt.ca</code> currently serves static architecture and protocol documentation only. No public Omaha v3 update endpoint or signed release catalog is live yet; Beta builds are planned for <strong>Q1 2027</strong>. Build and self-host from <a href="https://github.com/TitanHold/Offutt">TitanHold/Offutt</a> for local testing.
+      </div>
+      <p class="eyebrow">offutt.ca &middot; TitanHold &middot; MIT License</p>
       <h1>Zero-Telemetry Omaha v3 Updates &amp; Air-Gapped Signing</h1>
       <p class="lead">
-        Offutt is the pure-Rust Omaha v3 update server and offline release-signing CLI powering TitaniumOS,
-        built with hybrid post-quantum signatures and zero client tracking.
+        Offutt is a pure-Rust Omaha v3 update server and offline release-signing CLI built for
+        <a href="https://titaniumos.org/">TitaniumOS</a>, combining hybrid post-quantum signatures,
+        TUF-inspired anti-freeze freshness, dual SHA-256 + SHA-512 verification, and zero client tracking.
       </p>
       <div class="actions">
         <a class="btn btn-primary" href="https://github.com/TitanHold/Offutt">View Source on GitHub</a>
+        <a class="btn btn-secondary" href="https://github.com/TitanHold/Offutt/wiki">Read Wiki Docs</a>
         <a class="btn btn-secondary" href="https://titaniumos.org/offutt">TitaniumOS Integration</a>
       </div>
     </section>
@@ -41,22 +111,24 @@
         <article class="card">
           <div class="card-top">
             <h3><code>offutt-ctl</code></h3>
-            <span class="badge">Air-Gapped CLI</span>
+            <span class="badge badge-warn">Alpha &middot; Air-Gapped CLI</span>
           </div>
           <p>
-            Offline key generation, catalog initialization, release publishing, and verification.
-            Private signing keys (Ed25519, ML-DSA-87, and RSA-4096) never touch the online server.
+            Offline key generation, schema v3 catalog initialization, bound release publishing, freshness signing,
+            and offline verification. Private keys (Ed25519, NIST FIPS 204 ML-DSA-87, and RSA-4096) never touch
+            the online update server.
           </p>
         </article>
 
         <article class="card">
           <div class="card-top">
             <h3><code>offutt-server</code></h3>
-            <span class="badge">Omaha v3</span>
+            <span class="badge badge-warn">Alpha &middot; Omaha v3</span>
           </div>
           <p>
-            Stateless, zero-telemetry pure-Rust HTTP server serving offline-signed catalogs and
-            ChromiumOS <code>CrAU</code> payloads from local storage or S3-compatible object storage such as Cloudflare R2.
+            Stateless, zero-telemetry pure-Rust HTTP server (Axum + Tokio) serving verified catalogs and
+            ChromiumOS <code>CrAU</code> full or delta payloads from local storage or S3-compatible object storage
+            such as Cloudflare R2 via SigV4 redirects.
           </p>
         </article>
 
@@ -66,20 +138,32 @@
             <span class="badge">Ed25519 + ML-DSA-87</span>
           </div>
           <p>
-            Every published payload carries bound signatures over app ID, board, channel, target version,
-            and delta source version, paired with offline-signed catalog freshness statements.
+            Every published payload binds app ID, board, channel, target version, delta source version, SHA-256,
+            and SHA-512 digests under Ed25519 + FIPS 204 ML-DSA-87 alongside RSA-4096
+            <code>MetadataSignatureRsa</code>.
           </p>
         </article>
       </div>
     </section>
 
-    <section id="security" class="section">
-      <h2>Security Model</h2>
+    <section id="protocol" class="section">
+      <h2>Schema v3 Catalogs &amp; Anti-Freeze Freshness</h2>
       <div class="card">
         <ul class="plain-list">
-          <li><strong>No Server-Side Signing Keys:</strong> Compromising the public update server cannot forge catalogs or payloads.</li>
-          <li><strong>Strict Expiration Checks:</strong> Clients reject Omaha responses whose offline-signed freshness statement has expired.</li>
-          <li><strong>Zero Telemetry:</strong> Requests are answered without persistent client identifiers or analytics.</li>
+          <li><strong>Signed Catalog Envelope (Schema v3):</strong> <code>catalog.json</code> is wrapped in a canonical <code>SignedCatalogEnvelope</code> signed offline with both Ed25519 and ML-DSA-87; <code>offutt-server</code> rejects same-epoch substitutions and fails closed with HTTP <code>503</code> when <code>expires_at</code> lapses.</li>
+          <li><strong>Signed Freshness on Every <code>&lt;updatecheck&gt;</code>:</strong> Responses carry mandatory <code>OffuttEpoch</code>, <code>OffuttExpires</code>, <code>OffuttFreshnessEd25519</code>, and <code>OffuttFreshnessMlDsa87</code> attributes so <code>update_engine</code> rejects replayed or frozen catalogs.</li>
+          <li><strong>Dual Digest Verification:</strong> TitaniumOS <code>update_engine</code> verifies streamed payload bytes against both <code>hash_sha256</code> and <code>OffuttSha512</code> before committing the inactive A/B slot.</li>
+          <li><strong>Hardened Omaha Parsing:</strong> Rejects XML DTD/entity expansion attacks, caps Omaha request bodies at <code>64 KiB</code>, and verifies <code>CrAU</code> payload headers before publishing.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="security" class="section">
+      <h2>Security Model &amp; Disclosure</h2>
+      <div class="card">
+        <ul class="plain-list">
+          <li><strong>No Server-Side Signing Keys:</strong> Compromising the public update server or R2 bucket cannot forge catalogs, roll back epochs, or alter payloads.</li>
+          <li><strong>Zero Telemetry:</strong> Requests are answered without persistent client identifiers, IP logs, or analytics.</li>
           <li><strong>Vulnerability Disclosure:</strong> Report issues via GitHub Private Vulnerability Reporting on <a href="https://github.com/TitanHold/Offutt/security">TitanHold/Offutt</a>, email <a href="mailto:security@titanhold.ca">security@titanhold.ca</a>, or message <a href="tel:+14373321211">+1 (437) 332-1211</a> via <a href="https://t.me/TitanHoldCA" rel="noopener noreferrer">Telegram (TitanHoldCA)</a> or Signal.</li>
         </ul>
       </div>
@@ -88,8 +172,15 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Offutt &middot; <a href="https://titanhold.ca">TitanHold</a></span>
-      <a href="/.well-known/security.txt">security.txt</a>
+      <span>Offutt &middot; <a href="https://titanhold.ca/">TitanHold</a> &middot; MIT License</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://titanhold.ca/">TitanHold</a>
+        <a href="https://titaniumos.org/">TitaniumOS</a>
+        <a href="https://guap.ca/">GUAP</a>
+        <a href="https://github.com/TitanHold/Offutt/wiki">Wiki</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/.well-known/security.txt">security.txt</a>
+      </nav>
     </div>
   </footer>
 </body>

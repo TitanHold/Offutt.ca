@@ -1,0 +1,29 @@
+# Offutt — Full Technical & Protocol Specification
+
+> **Status: Alpha — Source-Only Pre-Release, Not Ready for Public Use.** `offutt.ca` is currently deployed as a static Cloudflare Pages documentation site. Public Omaha v3 endpoints (`/service/update2`, `/api/v1/catalog.json`, `/payloads/*`) are exercised in self-hosted/local KVM verification and will open publicly only after full TitaniumOS release validation (Beta planned **Q1 2027**).
+
+## Components (`TitanHold/Offutt`, MIT License)
+
+1. **`offutt-ctl` (Air-Gapped Signing & Verification CLI):**
+   - Generates offline release keys (`Ed25519`, NIST FIPS 204 `ML-DSA-87`, `RSA-4096`).
+   - Initializes and publishes schema v3 `SignedCatalogEnvelope` catalogs (`init-catalog`, `publish`, `refresh-catalog`).
+   - Produces v2 bound payload signatures (`offutt-payload-v2:` and `offutt-payload-pqc-v2`) binding `app_id`, `board`, `channel`, target `version`, optional `delta_source_version`, `sha256`, and `sha512`.
+   - Verifies catalogs (`verify-catalog`) and bound payloads (`verify-payload --channel <ch> --version <ver> ...`).
+2. **`offutt-server` (Stateless Pure-Rust Omaha v3 Server):**
+   - Built with Rust (`Axum` + `Tokio`), serving ChromiumOS `update_engine` requests (`POST /service/update2`) and read-only catalog APIs (`GET /api/v1/channels`, `/api/v1/channels/{channel}/latest`, `/api/v1/catalog.json`, `/payloads/{filename}`, `/healthz`, `/metrics`).
+   - Rejects XML DTD/entity expansion attacks, caps Omaha request bodies at `64 KiB`, verifies dual catalog signatures on reload, rejects same-epoch substitutions, and returns HTTP `503` if `expires_at` has lapsed.
+   - Streams full and delta `CrAU` payloads from local filesystem or S3-compatible object storage (e.g., Cloudflare R2) with SigV4 signing and zero client telemetry or persistent IP/machine-id logging.
+
+## Device-Side Verification (`TitaniumOS` `update_engine`)
+
+- Verifies mandatory freshness attributes on every `<updatecheck>` (`OffuttEpoch`, `OffuttExpires`, `OffuttFreshnessEd25519`, `OffuttFreshnessMlDsa87`) and persists monotonic `offutt-max-catalog-epoch` to defeat freeze/rollback attacks.
+- Verifies streamed payload bytes against **both** `SHA-256` (`hash_sha256`) and `SHA-512` (`OffuttSha512`), validates RSA-4096 `MetadataSignatureRsa`, and checks v2 bound hybrid Ed25519 + ML-DSA-87 payload signatures against read-only public keys inside `dm-verity` `/usr/share/update_engine/`.
+
+## Ecosystem & Security Links
+
+- Offutt Website: https://offutt.ca/
+- Offutt Repository & Wiki: https://github.com/TitanHold/Offutt · https://github.com/TitanHold/Offutt/wiki
+- TitaniumOS Documentation: https://titaniumos.org/ · https://titaniumos.org/offutt
+- TitanHold Organization: https://titanhold.ca/ · https://github.com/TitanHold
+- GUAP Ecosystem: https://guap.ca/
+- Vulnerability Reporting: GitHub Private Vulnerability Reporting on `TitanHold/Offutt`, `security@titanhold.ca`, or `+1 (437) 332-1211` via Telegram (`https://t.me/TitanHoldCA`) or Signal.
