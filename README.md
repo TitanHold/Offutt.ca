@@ -3,12 +3,13 @@
 > [!WARNING]
 > **Status: Alpha — Active Development, Not Ready for Public Use.** `Offutt.ca` is in an early Alpha stage and under active development; APIs, interfaces, and formats may change without notice and it is not yet ready for production or public use. Beta builds are planned for Q1 2027.
 
-Pure-static, strict-CSP site and documentation portal for **[offutt.ca](https://offutt.ca)** hosted on Cloudflare Pages (zero Workers, zero third-party scripts or trackers).
+Pure-static, strict-CSP site and documentation portal for **[offutt.ca](https://offutt.ca)** hosted on Cloudflare Pages (zero Workers, cookieless Cloudflare Web Analytics only — no cookies or cross-site trackers).
 
 ## Local Preview & Verification
 
 ```powershell
 python scripts/verify-site.py
+python -m unittest discover -s scripts -p "test_*.py" -v
 python -m http.server 8080
 ```
 
