@@ -24,3 +24,14 @@ jobs:
 
       - name: Verify Static Site
         run: python3 scripts/verify-site.py
+
+      - name: Run Script Unit Tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Validate IndexNow Payload (Dry Run)
+        run: >-
+          python3 scripts/submit_indexnow.py
+          --host offutt.ca
+          --key-file cfb97ad5cd02e4b3b622e87e62dbaeec.txt
+          --sitemap sitemap.xml
+          --dry-run

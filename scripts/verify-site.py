@@ -3,12 +3,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
+
+INDEXNOW_KEY_FILE = "cfb97ad5cd02e4b3b622e87e62dbaeec.txt"
+INDEXNOW_KEY_RE = re.compile(r"^[a-f0-9]{32}$")
 
 REQUIRED_FILES = [
     "index.html",
@@ -23,7 +29,7 @@ REQUIRED_FILES = [
     "sitemap.xml",
     "llms.txt",
     "llms-full.txt",
-    "cfb97ad5cd02e4b3b622e87e62dbaeec.txt",
+    INDEXNOW_KEY_FILE,
     "LICENSE",
     ".well-known/security.txt",
     ".well-known/mta-sts.txt",
@@ -38,6 +44,9 @@ FORBIDDEN_PATHS = [
 ]
 
 SCRIPT_TAG_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
+EXT_URL_RE = re.compile(r"(?:https?://|//|javascript:|data:text/html)", re.IGNORECASE)
+CSS_EXT_URL_RE = re.compile(r"url\(\s*['\"]?\s*(?:https?:|//|javascript:)", re.IGNORECASE)
+CSS_IMPORT_RE = re.compile(r"@import\s+", re.IGNORECASE)
 PAOLUCCI_NEAR_ENG_RE = re.compile(
     r"(?:paolucci.{0,180}\bengineers?\b|\bengineers?\b.{0,180}paolucci)",
     re.IGNORECASE | re.DOTALL,
@@ -46,6 +55,27 @@ TITLE_ENG_RE = re.compile(
     r"\b(?:software|systems|security|hardware|firmware|lead|principal|staff|chief)\s+engineers?\b",
     re.IGNORECASE,
 )
+
+
+class _HtmlAttributeAuditor(HTMLParser):
+    """Inspect HTML tags for inline style/event attributes violating strict CSP."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.inline_events: list[tuple[int, str, str]] = []
+        self.inline_styles: list[tuple[int, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lineno = self.getpos()[0]
+        for attr_name, _ in attrs:
+            lower = attr_name.lower()
+            if lower == "style":
+                self.inline_styles.append((lineno, tag.lower()))
+            elif lower.startswith("on") and len(lower) > 2:
+                self.inline_events.append((lineno, tag.lower(), lower))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
 
 
 def validate_scripts(html_name: str, txt: str, errors: list[str]) -> None:
@@ -68,6 +98,124 @@ def validate_scripts(html_name: str, txt: str, errors: list[str]) -> None:
     stripped = SCRIPT_TAG_RE.sub("", stripped)
     if re.search(r"<script\b", stripped, re.IGNORECASE):
         errors.append(f"{html_name}: malformed or unclosed <script> tag")
+
+
+def validate_html_attributes(html_name: str, txt: str, errors: list[str]) -> None:
+    auditor = _HtmlAttributeAuditor()
+    auditor.feed(txt)
+    auditor.close()
+    for lineno, tag in auditor.inline_styles:
+        errors.append(f"{html_name}:{lineno}: inline style= attribute on <{tag}> violates style-src 'self'")
+    for lineno, tag, attr in auditor.inline_events:
+        errors.append(f"{html_name}:{lineno}: inline event handler '{attr}' on <{tag}> violates strict CSP")
+
+
+def validate_css(css_path: Path, root: Path, errors: list[str]) -> None:
+    css_txt = css_path.read_text(encoding="utf-8")
+    rel = css_path.relative_to(root).as_posix()
+    if CSS_EXT_URL_RE.search(css_txt):
+        errors.append(f"{rel}: external or active url() reference violates self-only CSP")
+    if CSS_IMPORT_RE.search(css_txt):
+        errors.append(f"{rel}: @import is prohibited; link local stylesheets directly")
+    for ref in re.findall(r"url\(\s*['\"]?(/assets/[^'\")]+)", css_txt):
+        if not (root / ref.lstrip("/")).is_file():
+            errors.append(f"{rel}: referenced asset missing: {ref}")
+
+
+def validate_svg(svg_path: Path, root: Path, errors: list[str]) -> None:
+    rel = svg_path.relative_to(root).as_posix()
+    txt = svg_path.read_text(encoding="utf-8")
+    try:
+        elem_root = ET.fromstring(txt)
+    except ET.ParseError as exc:
+        errors.append(f"{rel}: invalid SVG XML: {exc}")
+        return
+    if elem_root.tag not in ("svg", "{http://www.w3.org/2000/svg}svg"):
+        errors.append(f"{rel}: unexpected SVG root tag {elem_root.tag!r}")
+    for elem in elem_root.iter():
+        local_tag = elem.tag.rsplit("}", 1)[-1].lower()
+        if local_tag in ("script", "foreignobject"):
+            errors.append(f"{rel}: prohibited SVG element <{local_tag}>")
+        if local_tag == "style" and elem.text and EXT_URL_RE.search(elem.text):
+            errors.append(f"{rel}: external URL prohibited inside SVG <style>")
+        for key, value in elem.attrib.items():
+            attr_local = key.rsplit("}", 1)[-1].lower()
+            if attr_local.startswith("on"):
+                errors.append(f"{rel}: prohibited SVG event handler attribute {attr_local!r}")
+            if EXT_URL_RE.search(value):
+                errors.append(f"{rel}: external or active URL prohibited in SVG attribute {key}={value!r}")
+    if CSS_EXT_URL_RE.search(txt):
+        errors.append(f"{rel}: external url() reference prohibited inside SVG")
+
+
+def validate_sitemap(sitemap_path: Path, errors: list[str]) -> None:
+    txt = sitemap_path.read_text(encoding="utf-8")
+    try:
+        elem_root = ET.fromstring(txt)
+    except ET.ParseError as exc:
+        errors.append(f"sitemap.xml: invalid XML: {exc}")
+        return
+    locs: list[str] = []
+    for node in elem_root.iter():
+        if node.tag.endswith("}loc") or node.tag == "loc":
+            loc = (node.text or "").strip()
+            if not loc.startswith("https://offutt.ca/"):
+                errors.append(f"sitemap.xml: unexpected <loc> URL {loc!r}")
+            locs.append(loc)
+    if not locs:
+        errors.append("sitemap.xml: contains no <loc> entries")
+    if len(locs) != len(set(locs)):
+        errors.append("sitemap.xml: duplicate <loc> entries detected")
+
+
+def validate_security_txt(sec_txt: str, errors: list[str], now: datetime | None = None) -> None:
+    if "Canonical: https://offutt.ca/.well-known/security.txt" not in sec_txt:
+        errors.append(".well-known/security.txt missing Canonical URL")
+    expires_match = re.search(r"^Expires:\s*(.+)$", sec_txt, re.MULTILINE)
+    if not expires_match:
+        errors.append(".well-known/security.txt missing Expires")
+        return
+    raw_expires = expires_match.group(1).strip()
+    try:
+        parsed = datetime.fromisoformat(raw_expires.replace("Z", "+00:00"))
+    except ValueError:
+        errors.append(f".well-known/security.txt invalid ISO-8601 Expires timestamp: {raw_expires!r}")
+        return
+    if parsed.tzinfo is None:
+        errors.append(f".well-known/security.txt Expires timestamp must include timezone: {raw_expires!r}")
+        return
+    ref_now = now or datetime.now(timezone.utc)
+    if parsed <= ref_now:
+        errors.append(f".well-known/security.txt Expires timestamp has lapsed: {raw_expires!r}")
+
+
+def validate_mta_sts(mta_txt: str, errors: list[str]) -> None:
+    lines = [line.strip() for line in mta_txt.splitlines() if line.strip()]
+    fields: dict[str, list[str]] = {}
+    for line in lines:
+        if ":" not in line:
+            errors.append(f".well-known/mta-sts.txt malformed directive line: {line!r}")
+            continue
+        key, value = line.split(":", 1)
+        fields.setdefault(key.strip(), []).append(value.strip())
+    if fields.get("version") != ["STSv1"]:
+        errors.append(".well-known/mta-sts.txt must specify 'version: STSv1'")
+    modes = fields.get("mode", [])
+    if len(modes) != 1 or modes[0] not in ("testing", "enforce", "none"):
+        errors.append(f".well-known/mta-sts.txt invalid mode: {modes!r}")
+    if not fields.get("mx"):
+        errors.append(".well-known/mta-sts.txt must declare at least one mx directive")
+    max_ages = fields.get("max_age", [])
+    if len(max_ages) != 1 or not max_ages[0].isdigit() or int(max_ages[0]) <= 0:
+        errors.append(f".well-known/mta-sts.txt invalid max_age: {max_ages!r}")
+
+
+def validate_indexnow_key(key_path: Path, errors: list[str]) -> None:
+    key = key_path.read_text(encoding="utf-8").strip()
+    if not INDEXNOW_KEY_RE.fullmatch(key):
+        errors.append(f"{key_path.name}: invalid IndexNow key format (expected 32 lowercase hex chars)")
+    elif key_path.name != f"{key}.txt":
+        errors.append(f"{key_path.name}: filename does not match IndexNow key value {key!r}")
 
 
 def main() -> int:
@@ -99,11 +247,19 @@ def main() -> int:
 
     sec_path = ROOT / ".well-known/security.txt"
     if sec_path.is_file():
-        sec_txt = sec_path.read_text(encoding="utf-8")
-        if "Canonical: https://offutt.ca/.well-known/security.txt" not in sec_txt:
-            errors.append(".well-known/security.txt missing Canonical URL")
-        if "Expires:" not in sec_txt:
-            errors.append(".well-known/security.txt missing Expires")
+        validate_security_txt(sec_path.read_text(encoding="utf-8"), errors)
+
+    mta_path = ROOT / ".well-known/mta-sts.txt"
+    if mta_path.is_file():
+        validate_mta_sts(mta_path.read_text(encoding="utf-8"), errors)
+
+    sitemap_path = ROOT / "sitemap.xml"
+    if sitemap_path.is_file():
+        validate_sitemap(sitemap_path, errors)
+
+    indexnow_path = ROOT / INDEXNOW_KEY_FILE
+    if indexnow_path.is_file():
+        validate_indexnow_key(indexnow_path, errors)
 
     for html_file in sorted(ROOT.glob("*.html")):
         raw = html_file.read_bytes()
@@ -111,15 +267,20 @@ def main() -> int:
             errors.append(f"{html_file.name}: UTF-8 BOM is prohibited")
         txt = raw.decode("utf-8")
         validate_scripts(html_file.name, txt, errors)
+        validate_html_attributes(html_file.name, txt, errors)
         if html_file.name == "404.html" and "noindex" not in txt:
             errors.append("404.html: missing <meta name='robots' content='noindex'>")
-        if re.search(r"\sstyle\s*=", txt, re.IGNORECASE):
-            errors.append(f"{html_file.name}: inline style= attribute violates style-src 'self'")
         if re.search(r"https?://fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net|unpkg\.com", txt, re.IGNORECASE):
             errors.append(f"{html_file.name}: external CDN/font reference forbidden")
         for ref in re.findall(r'(?:src|href)="(/assets/[^"#?]+)"', txt):
             if not (ROOT / ref.lstrip("/")).is_file():
                 errors.append(f"{html_file.name}: referenced asset missing: {ref}")
+
+    for css_file in sorted((ROOT / "assets").rglob("*.css")):
+        validate_css(css_file, ROOT, errors)
+
+    for svg_file in sorted((ROOT / "assets").rglob("*.svg")):
+        validate_svg(svg_file, ROOT, errors)
 
     text_exts = {".html", ".md", ".svg", ".css", ".txt", ".xml", ".yml", ".yaml"}
     for path in sorted(ROOT.rglob("*")):

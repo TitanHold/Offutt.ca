@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 from pathlib import Path
 import re
@@ -87,7 +88,7 @@ def submit_with_retries(
     for attempt in range(1, attempts + 1):
         try:
             status, response_text = submit(endpoint, payload, timeout)
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
             status, response_text = 0, str(exc)
 
         if status in (200, 202):
