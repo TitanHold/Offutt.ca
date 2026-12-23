@@ -141,6 +141,74 @@ class VerifySiteTests(unittest.TestCase):
         verify_site.validate_html_attributes("test.html", html, errors)
         self.assertEqual(errors, [])
 
+    def test_validate_scripts_rejects_spaced_end_tag_unclosed_and_invalid_json_ld(self) -> None:
+        errors_spaced: list[str] = []
+        verify_site.validate_scripts(
+            "spaced.html",
+            "<html><body><script>alert(1)</script ></body></html>",
+            errors_spaced,
+        )
+        self.assertTrue(
+            any("executable or non-JSON-LD <script>" in e for e in errors_spaced),
+            errors_spaced,
+        )
+
+        errors_unclosed: list[str] = []
+        verify_site.validate_scripts(
+            "unclosed.html",
+            '<html><body><script type="application/ld+json">{"@context":"https://schema.org"}',
+            errors_unclosed,
+        )
+        self.assertTrue(
+            any("malformed or unclosed <script>" in e for e in errors_unclosed),
+            errors_unclosed,
+        )
+
+        errors_truncated: list[str] = []
+        verify_site.validate_scripts(
+            "truncated.html",
+            '<html><body><script type="application/ld+json"',
+            errors_truncated,
+        )
+        self.assertTrue(
+            any("malformed or unclosed <script>" in e for e in errors_truncated),
+            errors_truncated,
+        )
+
+        errors_self_closing: list[str] = []
+        verify_site.validate_scripts(
+            "selfclose.html",
+            '<html><body><script src="/evil.js" /></script></body></html>',
+            errors_self_closing,
+        )
+        self.assertTrue(
+            any("malformed self-closing <script>" in e for e in errors_self_closing),
+            errors_self_closing,
+        )
+        self.assertTrue(
+            any("malformed or unclosed <script>" in e for e in errors_self_closing),
+            errors_self_closing,
+        )
+
+        errors_bad_json: list[str] = []
+        verify_site.validate_scripts(
+            "badjson.html",
+            '<html><body><script type="application/ld+json">{"no_context":true}</script></body></html>',
+            errors_bad_json,
+        )
+        self.assertTrue(
+            any("JSON-LD block missing @context" in e for e in errors_bad_json),
+            errors_bad_json,
+        )
+
+        errors_valid: list[str] = []
+        verify_site.validate_scripts(
+            "valid.html",
+            '<html><body><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication"}</script></body></html>',
+            errors_valid,
+        )
+        self.assertEqual(errors_valid, [])
+
     def test_css_rejects_external_url_and_import(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

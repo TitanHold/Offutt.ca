@@ -43,7 +43,6 @@ FORBIDDEN_PATHS = [
     "functions",
 ]
 
-SCRIPT_TAG_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
 EXT_URL_RE = re.compile(r"(?:https?://|//|javascript:|data:text/html)", re.IGNORECASE)
 CSS_EXT_URL_RE = re.compile(r"url\(\s*['\"]?\s*(?:https?:|//|javascript:)", re.IGNORECASE)
 CSS_IMPORT_RE = re.compile(r"@import\s+", re.IGNORECASE)
@@ -78,26 +77,78 @@ class _HtmlAttributeAuditor(HTMLParser):
         self.handle_starttag(tag, attrs)
 
 
-def validate_scripts(html_name: str, txt: str, errors: list[str]) -> None:
-    stripped = txt
-    for match in SCRIPT_TAG_RE.finditer(txt):
-        attrs = match.group(1).strip()
-        body = match.group(2).strip()
-        if attrs.lower() != 'type="application/ld+json"':
-            errors.append(
-                f"{html_name}: executable or non-JSON-LD <script> not allowed (attrs={attrs!r})"
+class _ScriptTagValidator(HTMLParser):
+    """Validate that HTML only contains well-formed JSON-LD <script> blocks."""
+
+    def __init__(self, html_name: str, errors: list[str]) -> None:
+        super().__init__(convert_charrefs=False)
+        self._html_name = html_name
+        self._errors = errors
+        self._in_script = False
+        self._script_is_json_ld = False
+        self._script_body: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "script":
+            return
+        if self._in_script:
+            self._errors.append(f"{self._html_name}: malformed or unclosed <script> tag")
+        self._in_script = True
+        self._script_body = []
+        norm_attrs = [(name.lower(), (val or "").strip()) for name, val in attrs]
+        if (
+            len(norm_attrs) == 1
+            and norm_attrs[0][0] == "type"
+            and norm_attrs[0][1].lower() == "application/ld+json"
+        ):
+            self._script_is_json_ld = True
+        else:
+            self._script_is_json_ld = False
+            self._errors.append(
+                f"{self._html_name}: executable or non-JSON-LD <script> not allowed (attrs={attrs!r})"
             )
-            continue
-        try:
-            parsed = json.loads(body)
-        except json.JSONDecodeError as exc:
-            errors.append(f"{html_name}: invalid JSON-LD block: {exc}")
-            continue
-        if not isinstance(parsed, dict) or "@context" not in parsed:
-            errors.append(f"{html_name}: JSON-LD block missing @context object")
-    stripped = SCRIPT_TAG_RE.sub("", stripped)
-    if re.search(r"<script\b", stripped, re.IGNORECASE):
-        errors.append(f"{html_name}: malformed or unclosed <script> tag")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "script":
+            return
+        self._errors.append(
+            f"{self._html_name}: malformed self-closing <script> tag not allowed (attrs={attrs!r})"
+        )
+
+    def handle_data(self, data: str) -> None:
+        if self._in_script and self._script_is_json_ld:
+            self._script_body.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() != "script":
+            return
+        if not self._in_script:
+            self._errors.append(f"{self._html_name}: malformed or unclosed <script> tag")
+            return
+        if self._script_is_json_ld:
+            body = "".join(self._script_body).strip()
+            try:
+                parsed = json.loads(body)
+            except json.JSONDecodeError as exc:
+                self._errors.append(f"{self._html_name}: invalid JSON-LD block: {exc}")
+            else:
+                if not isinstance(parsed, dict) or "@context" not in parsed:
+                    self._errors.append(f"{self._html_name}: JSON-LD block missing @context object")
+        self._in_script = False
+        self._script_is_json_ld = False
+        self._script_body = []
+
+    def finalize(self) -> None:
+        trailing_unclosed_tag = self.rawdata.lstrip().lower().startswith("<script")
+        self.close()
+        if self._in_script or trailing_unclosed_tag:
+            self._errors.append(f"{self._html_name}: malformed or unclosed <script> tag")
+
+
+def validate_scripts(html_name: str, txt: str, errors: list[str]) -> None:
+    validator = _ScriptTagValidator(html_name, errors)
+    validator.feed(txt)
+    validator.finalize()
 
 
 def validate_html_attributes(html_name: str, txt: str, errors: list[str]) -> None:
