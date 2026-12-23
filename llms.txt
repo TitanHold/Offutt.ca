@@ -7,7 +7,7 @@ Zero-telemetry, pure-Rust Omaha v3 update server (`offutt-server`) and air-gappe
 ## Key Links
 
 - Website: https://offutt.ca/
-- Source Repository (SHA-256 Git, MIT): https://github.com/TitanHold/Offutt
+- Source Repository (SHA-256 Git, Apache-2.0): https://github.com/TitanHold/Offutt
 - Documentation Wiki: https://github.com/TitanHold/Offutt/wiki
 - TitaniumOS Integration Guide: https://titaniumos.org/offutt
 - Parent Organization: https://titanhold.ca/

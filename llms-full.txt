@@ -2,7 +2,7 @@
 
 > **Status: Alpha — Source-Only Pre-Release, Not Ready for Public Use.** `offutt.ca` is currently deployed as a static Cloudflare Pages documentation site. Public Omaha v3 endpoints (`/service/update2`, `/api/v1/catalog.json`, `/payloads/*`) are exercised in self-hosted/local KVM verification and will open publicly only after full TitaniumOS release validation (Beta planned **Q1 2027**).
 
-## Components (`TitanHold/Offutt`, MIT License)
+## Components (`TitanHold/Offutt`, Apache-2.0 License)
 
 1. **`offutt-ctl` (Air-Gapped Signing & Verification CLI):**
    - Generates offline release keys (`Ed25519`, NIST FIPS 204 `ML-DSA-87`, `RSA-4096`).
