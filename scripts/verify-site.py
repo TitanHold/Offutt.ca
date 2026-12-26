@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import sys
+from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,15 +64,19 @@ class _HtmlAttributeAuditor(HTMLParser):
         super().__init__(convert_charrefs=False)
         self.inline_events: list[tuple[int, str, str]] = []
         self.inline_styles: list[tuple[int, str]] = []
+        self.refs: list[tuple[int, str, str]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lineno = self.getpos()[0]
-        for attr_name, _ in attrs:
+        tag_l = tag.lower()
+        for attr_name, attr_val in attrs:
             lower = attr_name.lower()
             if lower == "style":
-                self.inline_styles.append((lineno, tag.lower()))
+                self.inline_styles.append((lineno, tag_l))
             elif lower.startswith("on") and len(lower) > 2:
-                self.inline_events.append((lineno, tag.lower(), lower))
+                self.inline_events.append((lineno, tag_l, lower))
+            if lower in ("href", "src") and attr_val and attr_val.strip():
+                self.refs.append((lineno, tag_l, attr_val.strip()))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -151,7 +156,7 @@ def validate_scripts(html_name: str, txt: str, errors: list[str]) -> None:
     validator.finalize()
 
 
-def validate_html_attributes(html_name: str, txt: str, errors: list[str]) -> None:
+def validate_html_attributes(html_name: str, txt: str, errors: list[str], root: Path | None = None) -> None:
     auditor = _HtmlAttributeAuditor()
     auditor.feed(txt)
     auditor.close()
@@ -159,6 +164,22 @@ def validate_html_attributes(html_name: str, txt: str, errors: list[str]) -> Non
         errors.append(f"{html_name}:{lineno}: inline style= attribute on <{tag}> violates style-src 'self'")
     for lineno, tag, attr in auditor.inline_events:
         errors.append(f"{html_name}:{lineno}: inline event handler '{attr}' on <{tag}> violates strict CSP")
+    root_resolved = root.resolve() if root is not None else None
+    for lineno, tag, ref in auditor.refs:
+        parts = urlsplit(ref)
+        scheme = parts.scheme.lower()
+        if scheme in ("javascript", "data", "vbscript"):
+            errors.append(f"{html_name}:{lineno}: prohibited {scheme}: URI on <{tag}>: {ref!r}")
+            continue
+        if root_resolved is None or scheme in ("mailto", "tel") or parts.netloc:
+            continue
+        if parts.path.startswith("/assets/"):
+            cand = root_resolved / unquote(parts.path).lstrip("/")
+            try:
+                if not cand.resolve().is_relative_to(root_resolved) or not cand.resolve().is_file():
+                    errors.append(f"{html_name}: referenced asset missing: {parts.path}")
+            except (OSError, ValueError):
+                errors.append(f"{html_name}: invalid asset path: {parts.path}")
 
 
 def validate_css(css_path: Path, root: Path, errors: list[str]) -> None:
@@ -318,14 +339,11 @@ def main() -> int:
             errors.append(f"{html_file.name}: UTF-8 BOM is prohibited")
         txt = raw.decode("utf-8")
         validate_scripts(html_file.name, txt, errors)
-        validate_html_attributes(html_file.name, txt, errors)
+        validate_html_attributes(html_file.name, txt, errors, root=ROOT)
         if html_file.name == "404.html" and "noindex" not in txt:
             errors.append("404.html: missing <meta name='robots' content='noindex'>")
         if re.search(r"https?://fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net|unpkg\.com", txt, re.IGNORECASE):
             errors.append(f"{html_file.name}: external CDN/font reference forbidden")
-        for ref in re.findall(r'(?:src|href)="(/assets/[^"#?]+)"', txt):
-            if not (ROOT / ref.lstrip("/")).is_file():
-                errors.append(f"{html_file.name}: referenced asset missing: {ref}")
 
     for css_file in sorted((ROOT / "assets").rglob("*.css")):
         validate_css(css_file, ROOT, errors)
