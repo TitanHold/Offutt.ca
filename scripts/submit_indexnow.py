@@ -8,6 +8,7 @@ import http.client
 import json
 from pathlib import Path
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -17,8 +18,44 @@ import xml.etree.ElementTree as ET
 
 KEY_RE = re.compile(r"^[a-f0-9]{32}$")
 DEFAULT_ENDPOINT = "https://api.indexnow.org/indexnow"
+ALLOWED_ENDPOINT_HOSTS = frozenset({
+    "api.indexnow.org",
+    "www.bing.com",
+    "yandex.com",
+    "search.seznam.cz",
+})
 USER_AGENT = "TitanHold-IndexNow-Submitter/1.0 (+https://titanhold.ca)"
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
+def validate_endpoint(endpoint: str) -> str:
+    parsed = urllib.parse.urlsplit(endpoint)
+    if parsed.scheme != "https":
+        raise ValueError(f"IndexNow endpoint must use https:// scheme, got {endpoint!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"IndexNow endpoint must not include embedded credentials: {endpoint!r}")
+    host = (parsed.hostname or "").lower()
+    if not host or host not in ALLOWED_ENDPOINT_HOSTS:
+        raise ValueError(
+            f"IndexNow endpoint host {host!r} is not in allowlist {sorted(ALLOWED_ENDPOINT_HOSTS)}"
+        )
+    if parsed.port not in (None, 443):
+        raise ValueError(f"IndexNow endpoint must use port 443, got {parsed.port!r}")
+    return endpoint
+
+
+def _build_opener() -> urllib.request.OpenerDirector:
+    ctx = ssl.create_default_context()
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        urllib.request.HTTPSHandler(context=ctx),
+        _NoRedirectHandler(),
+    )
 
 
 def load_key(key_file: Path) -> str:
@@ -58,6 +95,7 @@ def load_sitemap_urls(sitemap_path: Path, host: str, exclude_paths: list[str]) -
 
 
 def submit(endpoint: str, payload: dict[str, object], timeout: float) -> tuple[int, str]:
+    validate_endpoint(endpoint)
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         endpoint,
@@ -68,12 +106,16 @@ def submit(endpoint: str, payload: dict[str, object], timeout: float) -> tuple[i
             "User-Agent": USER_AGENT,
         },
     )
+    opener = _build_opener()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             text = resp.read().decode("utf-8", errors="replace").strip()
             return resp.status, text
     except urllib.error.HTTPError as exc:
-        text = exc.read().decode("utf-8", errors="replace").strip()
+        try:
+            text = exc.read().decode("utf-8", errors="replace").strip()
+        finally:
+            exc.close()
         return exc.code, text
 
 
@@ -127,6 +169,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Validate and print payload without POSTing")
     args = parser.parse_args()
 
+    validate_endpoint(args.endpoint)
     key = load_key(args.key_file)
     urls = load_sitemap_urls(args.sitemap, args.host, args.exclude_path)
     payload = {

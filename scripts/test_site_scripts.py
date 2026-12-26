@@ -126,14 +126,44 @@ class SubmitIndexNowTests(unittest.TestCase):
             urls = submit_indexnow.load_sitemap_urls(sitemap, "offutt.ca", ["/private"])
             self.assertEqual(urls, ["https://offutt.ca/"])
 
+    def test_endpoint_validation_no_redirect_and_closes_http_error(self) -> None:
+        import io
+
+        for bad in (
+            "http://api.indexnow.org/indexnow",
+            "file:///etc/passwd",
+            "https://evil.example/indexnow",
+            "https://user:pass@api.indexnow.org/indexnow",
+        ):
+            with self.assertRaises(ValueError, msg=bad):
+                submit_indexnow.validate_endpoint(bad)
+        self.assertIsNone(
+            submit_indexnow._NoRedirectHandler().redirect_request(None, None, 307, "Temp", {}, "https://evil.example/")
+        )
+        closed = {"flag": False}
+
+        class TrackingHTTPError(urllib.error.HTTPError):
+            def close(self) -> None:
+                closed["flag"] = True
+                super().close()
+
+        err = TrackingHTTPError("https://api.indexnow.org/indexnow", 429, "Rate", hdrs=None, fp=io.BytesIO(b"slow"))
+        fake_opener = mock.Mock()
+        fake_opener.open.side_effect = err
+        with mock.patch.object(submit_indexnow, "_build_opener", return_value=fake_opener):
+            status, body = submit_indexnow.submit("https://api.indexnow.org/indexnow", {"host": "offutt.ca"}, 5.0)
+        self.assertEqual((status, body), (429, "slow"))
+        self.assertTrue(closed["flag"])
+
 
 class VerifySiteTests(unittest.TestCase):
     def test_html_attributes_reject_inline_events_and_styles(self) -> None:
         errors: list[str] = []
-        html = '<a href="/" onclick="alert(1)" style="color:red">Home</a>'
+        html = '<a href="/" onclick="alert(1)" style="color:red">Home</a><a href="javascript:alert(1)">Bad</a>'
         verify_site.validate_html_attributes("test.html", html, errors)
         self.assertTrue(any("inline style=" in e for e in errors), errors)
         self.assertTrue(any("inline event handler 'onclick'" in e for e in errors), errors)
+        self.assertTrue(any("prohibited javascript: URI" in e for e in errors), errors)
 
     def test_html_attributes_allow_prose_containing_onclick(self) -> None:
         errors: list[str] = []
