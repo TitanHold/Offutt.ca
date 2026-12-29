@@ -10,6 +10,7 @@ Pure-static, strict-CSP site and documentation portal for **[offutt.ca](https://
 ```powershell
 python scripts/verify-site.py
 python -m unittest discover -s scripts -p "test_*.py" -v
+python scripts/submit_indexnow.py --host offutt.ca --key-file cfb97ad5cd02e4b3b622e87e62dbaeec.txt --sitemap sitemap.xml --dry-run
 python -m http.server 8080
 ```
 
@@ -20,3 +21,7 @@ python -m http.server 8080
 Required `production` environment secrets:
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN` — Cloudflare Account API Token scoped strictly to `Account -> Cloudflare Pages -> Edit` on your account.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
